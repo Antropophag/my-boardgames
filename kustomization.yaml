@@ -1,0 +1,28 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: boardgames
+generatorOptions:
+  disableNameSuffixHash: true
+configMapGenerator:
+  - name: boardgames-web
+    files:
+      - index.html
+      - main.js
+      - styles.css
+  - name: boardgames-data
+    files:
+      - data/games.json
+  - name: boardgames-assets
+    files:
+      - assets/bgg-logo.svg
+      - assets/dice.gif
+      - assets/favicon-32x32.png
+      - assets/favicon-512x512.png
+      - assets/github-logo.svg
+  - name: boardgames-fonts
+    files:
+      - fonts/foundation-icons.css
+      - fonts/foundation-icons.eot
+      - fonts/foundation-icons.svg
+      - fonts/foundation-icons.ttf
+      - fonts/foundation-icons.woff
