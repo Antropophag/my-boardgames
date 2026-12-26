@@ -1,80 +1,54 @@
 name: Performance test
 
-on:
-  pull_request_target:
-    types:
-      - opened
-      - reopened
-      - synchronize
+on: pull_request
 
 permissions:
   contents: read
-  pull-requests: write
 
 jobs:
   performance:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-
     steps:
-      - name: Checkout base branch
+      - name: Checkout base revision
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.base.ref }}
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: baseline
+          persist-credentials: false
 
-      - name: Prepare baseline
-        run: |
-          mkdir ../baseline
-          cp -r . ../baseline
-
-      - name: Checkout PR branch
+      - name: Checkout PR revision
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha }}
+          path: candidate
+          persist-credentials: false
 
-      - name: Setup Python
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
-          python-version: 3.11
+          python-version: '3.11'
 
       - name: Install dependencies
         run: |
-          python -m pip install --upgrade pip
-          pip install playwright tabulate
+          python -m pip install playwright tabulate
           playwright install chromium
 
-      - name: Start servers and run test
+      - name: Compare both revisions
+        working-directory: candidate
         run: |
-          python -m http.server 8000 &
-          PID_PR=$!
-
-          cd ../baseline
-          python -m http.server 8001 &
-          PID_BASE=$!
-
-          sleep 5
-          cd -
-
+          python -m http.server 8000 --bind 127.0.0.1 &
+          candidate=$!
+          python -m http.server 8001 --bind 127.0.0.1 --directory ../baseline &
+          baseline=$!
+          trap 'kill "$candidate" "$baseline"' EXIT
+          for port in 8000 8001; do
+            curl --retry 5 --retry-connrefused -fsS "http://127.0.0.1:$port/index.html" -o /dev/null
+          done
           python scripts/perf_test.py > results.txt
           cat results.txt
-
-          kill $PID_PR
-          kill $PID_BASE
-
-      - name: Read results
-        id: results
-        run: |
-          echo "RESULTS<<EOF" >> $GITHUB_ENV
-          cat results.txt >> $GITHUB_ENV
-          echo "EOF" >> $GITHUB_ENV
-
-      - name: Post results to PR
-        uses: peter-evans/create-or-update-comment@v5
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          issue-number: ${{ github.event.pull_request.number }}
-          body: |
-            ### Performance comparison
-            ```
-            ${{ env.RESULTS }}
-            ```
+          {
+            echo '### Performance comparison'
+            echo '```'
+            cat results.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
