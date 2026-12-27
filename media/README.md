@@ -7,7 +7,7 @@ Build from the repository root with `docker build -t boardgames-media:local medi
 
 ## Release order
 
-Build the image from the candidate revision **before** merging the frontend. Publish to the registry and pin its digest in `homelab` following `docs/applications/boardgames/README.md`. Provision credentials, run the initial sync and verify the public manifest against `data/games.json` and sample WebP downloads before deploying the client. The client deliberately has no public proxy fallback. A missing entry displays a placeholder until the next successful sync and page refresh. Keep the existing collection workflow and its JSON unchanged.
+The production ConfigMap intentionally uses `rollout/legacy/` while the reader is offline. After the checks below pass, switch the three `boardgames-web` paths in `kustomization.yaml` back to the repository root and remove `rollout/legacy/` in the same release. Publish to the registry and pin its digest in `homelab` following `docs/applications/boardgames/README.md`. Provision credentials, run the initial sync and verify the public manifest against `data/games.json` and sample WebP downloads before deploying the client. The client deliberately has no public proxy fallback. A missing entry displays a placeholder until the next successful sync and page refresh. Keep the existing collection workflow and its JSON unchanged.
 
 ## Local checks
 

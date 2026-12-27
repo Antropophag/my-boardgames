@@ -6,9 +6,10 @@ generatorOptions:
 configMapGenerator:
   - name: boardgames-web
     files:
-      - index.html
-      - main.js
-      - styles.css
+      # Keep the working client until the cover manifest passes the rollout checks.
+      - rollout/legacy/index.html
+      - rollout/legacy/main.js
+      - rollout/legacy/styles.css
   - name: boardgames-data
     files:
       - data/games.json
