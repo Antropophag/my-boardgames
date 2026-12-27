@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Play with me</title>
+
+    <link
+      rel="icon"
+      type="image/png"
+      sizes="32x32"
+      href="/assets/favicon-31x32.png"
+    />
+    <link
+      rel="icon"
+      type="image/png"
+      sizes="16x16"
+      href="/assets/favicon-16x16.png"
+    />
+    <link rel="shortcut icon" href="/assets/favicon-32x32.png" />
+    <link rel="apple-touch-icon" href="/assets/favicon-512x512.png" />
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/foundicons/3.0.0/foundation-icons.min.css"
+    />
+
+    <link rel="stylesheet" href="/styles.css" />
+
+    <script
+      defer
+      src="https://umami.alchemmist.xyz/script.js"
+      data-website-id="9e413720-3e13-46ba-9a59-fafc6e931fda"
+    ></script>
+    <script src="https://unpkg.com/imagesloaded@4/imagesloaded.pkgd.min.js"></script>
+    <script src="https://unpkg.com/masonry-layout@4/dist/masonry.pkgd.min.js"></script>
+    <script src="/main.js"></script>
+  </head>
+  <body>
+    <div id="loader">
+      <img src="/assets/dice.gif" alt="loading" class="loader-gif" />
+    </div>
+
+    <div class="loading-indicator" id="loadingIndicator">Loading images...</div>
+
+    <div id="ownMosaic" class="mosaic"></div>
+    <h2 class="section-title">Pre-ordered</h2>
+    <div id="preMosaic" class="mosaic"></div>
+    <h2 class="section-title">Wishlist</h2>
+    <div id="wishMosaic" class="mosaic"></div>
+
+    <footer class="site-footer">
+      <div class="footer-inner">
+        <div class="left-foot-container">
+          <span>© <span id="year-range"></span> Antropophag</span>
+          <a href="https://boardgamegeek.com/" target="_blank">
+            <img src="/assets/bgg-logo.svg" id="powered-by-bgg-logo" />
+          </a>
+        </div>
+        <a
+          class="gh-container"
+          href="https://github.com/Antropophag/my-boardgames"
+          target="_blank"
+        >
+          <img id="github-logo" src="/assets/github-logo.svg" />
+          GitHub
+        </a>
+      </div>
+    </footer>
+  </body>
+</html>
