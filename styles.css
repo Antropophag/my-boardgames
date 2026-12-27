@@ -41,18 +41,39 @@ h2.section-title {
 }
 
 .mosaic {
-  position: relative;
   width: 100%;
 }
 
 .game {
-  position: absolute;
+  position: relative;
   overflow: hidden;
+  opacity: 0;
+  transform: translateY(20px);
+  transition:
+    opacity 0.5s ease,
+    transform 0.5s ease;
+}
+
+.game.show {
+  opacity: 1;
+  transform: translateY(0);
+  animation: popIn 0.4s ease;
+}
+
+@keyframes popIn {
+  0% {
+    transform: translateY(20px);
+  }
+  60% {
+    transform: translateY(-5px);
+  }
+  100% {
+    transform: translateY(0);
+  }
 }
 
 .game img {
   width: 100%;
-  height: 100%;
   display: block;
   vertical-align: bottom;
   transition: transform 0.3s ease;
@@ -74,21 +95,8 @@ h2.section-title {
   opacity: 0;
   transition: opacity 0.3s ease;
 }
-.game:hover .overlay,
-.game:focus-within .overlay,
-.missing-cover .overlay {
+.game:hover .overlay {
   opacity: 1;
-}
-
-.missing-cover .overlay {
-  max-height: 100%;
-  overflow: auto;
-  box-sizing: border-box;
-  overflow-wrap: anywhere;
-}
-
-.loading-indicator a {
-  color: inherit;
 }
 
 .overlay-content {
@@ -192,6 +200,10 @@ h2.section-title {
 }
 
 @media (max-width: 800px) {
+  .game img {
+    width: 100%;
+    height: auto;
+  }
   .info-column {
     display: none;
   }
