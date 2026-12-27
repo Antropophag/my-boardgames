@@ -1,0 +1,47 @@
+import logging
+
+from fastapi import FastAPI, Request, Response
+from prometheus_client import CONTENT_TYPE_LATEST, Counter, generate_latest
+from sqlalchemy.exc import SQLAlchemyError
+
+from database import engine_for_process
+
+app = FastAPI(openapi_url=None, redirect_slashes=False)
+engine = engine_for_process()
+requests = Counter('boardgames_http_requests', 'HTTP responses by status class', ['status'])
+
+
+@app.middleware('http')
+async def record_response(request: Request, call_next):
+    try:
+        response = await call_next(request)
+    except Exception:
+        logging.error('Unhandled API failure')
+        response = Response(status_code=500)
+    requests.labels(f'{response.status_code // 100}xx').inc()
+    return response
+
+
+@app.get('/healthz')
+def alive():
+    return {'status': 'ok'}
+
+
+@app.get('/readyz')
+def ready():
+    try:
+        with engine.connect() as connection:
+            usable = connection.exec_driver_sql(
+                "SELECT has_schema_privilege(current_user, 'boardgames', 'USAGE') "
+                "AND EXISTS (SELECT 1 FROM public.alembic_version)"
+            ).scalar_one()
+            if usable:
+                return {'status': 'ready'}
+    except SQLAlchemyError:
+        pass
+    return Response(status_code=503)
+
+
+@app.get('/metrics')
+def metrics():
+    return Response(generate_latest(), headers={'Content-Type': CONTENT_TYPE_LATEST})
