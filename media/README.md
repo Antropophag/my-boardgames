@@ -7,7 +7,7 @@ Build from the repository root with `docker build -t boardgames-media:local medi
 
 ## Release order
 
-The production ConfigMap intentionally uses `rollout/legacy/` while the reader is offline. After the checks below pass, switch the three `boardgames-web` paths in `kustomization.yaml` back to the repository root and remove `rollout/legacy/` in the same release. Publish to the registry and pin its digest in `homelab` following `docs/applications/boardgames/README.md`. Provision credentials, run the initial sync and verify the public manifest against `data/games.json` and sample WebP downloads before deploying the client. The client deliberately has no public proxy fallback. A missing entry displays a placeholder until the next successful sync and page refresh. Keep the existing collection workflow and its JSON unchanged.
+The production ConfigMap tracks the root client. The pending client lives in `rollout/covers/` and is exercised by `scripts/test_covers.py`. Publish to the registry and pin its digest in `homelab` following `docs/applications/boardgames/README.md`. Provision credentials, run the initial sync and verify the public manifest against `data/games.json` and sample WebP downloads before deploying the client. Then reconcile any intervening root changes with the staged client, promote its three files to the root, remove `rollout/covers/` and drop the staged path override in `scripts/test_covers.py` in one PR. Leave `kustomization.yaml` pointing at the root. The client deliberately has no public proxy fallback. A missing entry displays a placeholder until the next successful sync and page refresh. Keep the existing collection workflow and its JSON unchanged.
 
 ## Local checks
 

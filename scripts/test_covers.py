@@ -53,6 +53,8 @@ class CoverTests(unittest.TestCase):
             if path == variants(1)[0]["src"]:
                 return route.fulfill(status=404)
             return route.fulfill(path=ROOT / "assets/favicon-32x32.png")
+        if path in {"/index.html", "/main.js", "/styles.css"}:
+            return route.fulfill(path=ROOT / "rollout/covers" / path.lstrip("/"))
         return route.fulfill(path=ROOT / path.lstrip("/"))
 
     def open_collection(self):
