@@ -19,25 +19,28 @@
     />
     <link rel="shortcut icon" href="/assets/favicon-32x32.png" />
     <link rel="apple-touch-icon" href="/assets/favicon-512x512.png" />
-    <link rel="stylesheet" href="/fonts/foundation-icons.css" />
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/foundicons/3.0.0/foundation-icons.min.css"
+    />
 
     <link rel="stylesheet" href="/styles.css" />
 
     <script
-      async
+      defer
       src="https://umami.alchemmist.xyz/script.js"
       data-website-id="9e413720-3e13-46ba-9a59-fafc6e931fda"
     ></script>
-    <script defer src="/main.js"></script>
+    <script src="https://unpkg.com/imagesloaded@4/imagesloaded.pkgd.min.js"></script>
+    <script src="https://unpkg.com/masonry-layout@4/dist/masonry.pkgd.min.js"></script>
+    <script src="/main.js"></script>
   </head>
   <body>
     <div id="loader">
-      <img src="/assets/dice.gif" alt="loading" class="loader-gif" fetchpriority="low" />
+      <img src="/assets/dice.gif" alt="loading" class="loader-gif" />
     </div>
 
-    <div class="loading-indicator" id="loadingIndicator" role="alert">
-      Could not load the collection. <a href="/">Try again</a>
-    </div>
+    <div class="loading-indicator" id="loadingIndicator">Loading images...</div>
 
     <div id="ownMosaic" class="mosaic"></div>
     <h2 class="section-title">Pre-ordered</h2>
