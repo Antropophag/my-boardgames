@@ -13,6 +13,7 @@ permissions:
   contents: read
 jobs:
   rehearsal:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -20,3 +21,47 @@ jobs:
         with:
           persist-credentials: false
       - run: bash api/test/rehearse.sh
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'Antropophag/my-boardgames'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    env:
+      REHEARSED_IMAGE: ghcr.io/antropophag/my-boardgames-api:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash api/test/rehearse.sh
+      - id: push
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          DOCKER_CONFIG=$(mktemp -d)
+          export DOCKER_CONFIG
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$REHEARSED_IMAGE" | tee "$RUNNER_TEMP/push.log"
+          digest=$(awk '$2 == "digest:" {print $3}' "$RUNNER_TEMP/push.log")
+          [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
+          docker buildx imagetools inspect "${REHEARSED_IMAGE%:*}@$digest" >/dev/null
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+  promote:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Advance the digest-only GitOps branch
+        env:
+          IMAGE_DIGEST: ${{ needs.publish.outputs.digest }}
+        run: bash api/promote.sh

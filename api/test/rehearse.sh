@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
+bash promotion.sh
 export COMPOSE_PROJECT_NAME="boardgames-test-$$"
 compose() { docker compose -f compose.yaml "$@"; }
 trap 'compose down -v --remove-orphans; docker image rm "$COMPOSE_PROJECT_NAME-api:local" >/dev/null 2>&1 || true' EXIT
@@ -36,4 +37,7 @@ compose stop api
 curl -fsS "$web/" | cmp - ../../index.html
 curl -fsS "$web/main.js" | cmp - ../../main.js
 curl -fsS "$web/data/games.json" | cmp - ../../data/games.json
+if [[ -n ${REHEARSED_IMAGE:-} ]]; then
+  docker tag "$COMPOSE_PROJECT_NAME-api:local" "$REHEARSED_IMAGE"
+fi
 echo 'Rehearsal passed'
