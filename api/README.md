@@ -1,6 +1,16 @@
 # Boardgames API foundation
 
-This image contains only internal probes and migrations. It does not expose collections or accept user data. The existing public nginx site has no dependency on this service. Do not route the probes or metrics through public ingress.
+This image contains internal probes, migrations and opt-in cover publication for the generated public collection. It does not expose user collections. The existing public nginx site has no dependency on this service. Never route probes, metrics or `/internal/covers` through public ingress.
+
+## Internal cover publication
+
+By default, including in dev, no cover endpoints are registered and no writer credentials are read. Only `BOARDGAMES_COVERS_ENABLED=true` enables the [n8n protocol](../media/README.md#publisher-protocol). This is an API feature, not a separate process, service or database migration. It reuses the backend's lifecycle, request metrics and private network boundary. Unlike direct n8n S3 writes, only the API holds a write key and validates the collection and every referenced derivative before committing a manifest. The trust boundary includes the entire enabled API process; never mount the writer Secret on migration jobs or grant it to clients, the reader, n8n or the optimizer.
+
+Wait for a private production API deployment; never point the production workflow at dev. Enable only on a single Recreate replica with one Uvicorn process. Keep the existing database readiness checks. Permit the n8n workers to call these authenticated routes only on the private network. Mount the public collection at `/site/data/games.json` read-only. Set `AWS_ENDPOINT_URL`, `AWS_DEFAULT_REGION` and `MEDIA_BUCKET`. Mount three nonempty files from the dedicated Secret `boardgames-media-writer` read-only at `/run/secrets/boardgames-media-writer/` for UID 10001: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `PUBLISHER_TOKEN`. Missing or empty files prevent startup; the writer does not fall back to ambient credentials. Rotate via a controlled restart with the trigger suspended.
+
+Scope the writer to ListBucket on the dedicated bucket, GetObject on `manifest.json`, and PutObject on `manifest.json` and `covers/*` only. No deletes. Verify RustFS rejects stale `If-Match` and duplicate `If-None-Match: *` PUTs before enabling the trigger. Do not deploy if the store ignores preconditions. On failure suspend the trigger, wait for the lease to drain, disable the feature and retain existing objects. A failed batch does not require a database rollback.
+
+From `api/` in Python 3.13, run `pip install -r requirements.txt 'moto[s3]==5.2.7' httpx2` then `python -m unittest discover -s test -p test_covers.py`. Tests use synthetic images and mocked S3. Optionally start Wishlist's `services/image-optimizer/server.cjs` locally and set `TEST_OPTIMIZER_PORT=8081` to exercise the real Sharp adapter on loopback. The [full Docker check](../media/README.md#offline-end-to-end-check) exercises n8n and RustFS.
 
 ## Disposable rehearsal
 

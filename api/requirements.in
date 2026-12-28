@@ -4,3 +4,5 @@ sqlalchemy>=2.0,<2.1
 alembic>=1.15,<2
 psycopg[binary]>=3.2,<4
 prometheus-client>=0.21,<1
+boto3>=1.45.8,<2
+requests>=2.34.2,<3

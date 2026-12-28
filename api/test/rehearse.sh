@@ -16,6 +16,7 @@ expect() {
 }
 curl --retry-connrefused --retry 5 --retry-all-errors --max-time 5 -fsS "$api/healthz"
 expect readyz 503
+expect internal/covers/source/run/id 404
 compose run --rm migrate
 expect readyz 200
 compose run --rm migrate alembic downgrade base

@@ -1,4 +1,4 @@
-"""Serve covers or publish authenticated n8n results with separate S3 identities."""
+"""Serve published covers with a read-only S3 identity."""
 
 import argparse
 import os
@@ -56,10 +56,8 @@ class Reader(BaseHTTPRequestHandler):
 
 def main():
     parser = argparse.ArgumentParser()
-    commands = parser.add_subparsers(required=True, dest="command")
-    commands.add_parser("publish")
-    commands.add_parser("serve")
-    args = parser.parse_args()
+    parser.add_argument("command", choices=["serve"])
+    parser.parse_args()
     config = Config(
         signature_version="s3v4",
         s3={"addressing_style": "path"},
@@ -71,15 +69,10 @@ def main():
         "s3", endpoint_url=os.environ["AWS_ENDPOINT_URL"], config=config
     )
     bucket = os.environ["MEDIA_BUCKET"]
-    if args.command == "publish":
-        from publisher import run
-
-        run(client, bucket, os.environ["PUBLISHER_TOKEN"])
-    else:
-        with ThreadingHTTPServer(("", 8080), Reader) as server:
-            server.client = client
-            server.bucket_name = bucket
-            server.serve_forever()
+    with ThreadingHTTPServer(("", 8080), Reader) as server:
+        server.client = client
+        server.bucket_name = bucket
+        server.serve_forever()
 
 
 if __name__ == "__main__":

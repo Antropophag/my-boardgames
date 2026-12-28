@@ -9,8 +9,8 @@ import zlib
 import boto3
 import publisher
 import requests
-
-import media
+import uvicorn
+from botocore.exceptions import ClientError
 
 
 def png(_url):
@@ -31,7 +31,12 @@ def png(_url):
 
 
 def check(stage):
-    s3 = boto3.client("s3", endpoint_url=os.environ["AWS_ENDPOINT_URL"])
+    s3 = boto3.client(
+        "s3",
+        endpoint_url=os.environ["AWS_ENDPOINT_URL"],
+        aws_access_key_id=(publisher.SECRETS / "AWS_ACCESS_KEY_ID").read_text(),
+        aws_secret_access_key=(publisher.SECRETS / "AWS_SECRET_ACCESS_KEY").read_text(),
+    )
     hook = "http://n8n:5678/webhook/boardgames-covers"
     manifest = "http://web:8080/images/manifest.json"
 
@@ -57,6 +62,24 @@ def check(stage):
             time.sleep(1)
         time.sleep(2)
         s3.create_bucket(Bucket="boardgames")
+        api = "http://127.0.0.1:8080"
+        assert requests.get(api + "/healthz", timeout=5).ok
+        assert (
+            requests.post(
+                api + "/internal/covers/begin", json={}, timeout=5
+            ).status_code
+            == 401
+        )
+        probe = {"Bucket": "boardgames", "Key": "conditional-check"}
+        etag = s3.put_object(**probe, Body=b"first", IfNoneMatch="*")["ETag"]
+        s3.put_object(**probe, Body=b"second", IfMatch=etag)
+        for condition in ({"IfNoneMatch": "*"}, {"IfMatch": etag}):
+            try:
+                s3.put_object(**probe, Body=b"stale", **condition)
+            except ClientError as error:
+                assert error.response["ResponseMetadata"]["HTTPStatusCode"] == 412
+            else:
+                raise AssertionError("RustFS accepted a stale conditional write")
         for _ in range(60):
             status = requests.post(hook, json={}, timeout=5).status_code
             if status in (401, 403):
@@ -105,8 +128,10 @@ def check(stage):
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "publish":
+    if sys.argv[1] == "api":
         publisher.download = png
-        media.main()
+        uvicorn.run(
+            "main:app", host="0.0.0.0", port=8080, access_log=False, proxy_headers=False
+        )
     else:
         check(sys.argv[1])
