@@ -3,7 +3,7 @@ WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 COPY requirements.txt ./
 RUN pip install --no-cache-dir --no-deps -r requirements.txt && pip check
-COPY main.py database.py alembic.ini ./
+COPY main.py database.py publisher.py alembic.ini ./
 COPY migrations/ migrations/
 USER 10001:10001
 EXPOSE 8080

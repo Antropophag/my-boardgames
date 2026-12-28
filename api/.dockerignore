@@ -2,6 +2,7 @@
 !requirements.txt
 !database.py
 !main.py
+!publisher.py
 !alembic.ini
 !migrations/
 **/__pycache__/

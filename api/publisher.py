@@ -3,16 +3,22 @@
 import hashlib
 import hmac
 import json
+import os
 import re
 import threading
 import time
-from http import HTTPStatus
 from pathlib import Path
 
+import boto3
 import requests
-import waitress
+from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
+from fastapi import FastAPI, Request, Response
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import JSONResponse
 
+PREFIX = "/internal/covers"
+SECRETS = Path("/run/secrets/boardgames-media-writer")
 MAX_BYTES = 20 * 1024 * 1024
 LEASE_SECONDS = 30 * 60
 PROFILE = "wishlist-preview-v2"
@@ -119,9 +125,11 @@ class Publisher:
             raise ValueError("Invalid collection")
         self.existing = self.keys()
         self.previous = {}
+        self.condition = {"IfNoneMatch": "*"}
         if MANIFEST in self.existing:
             obj = self.client.get_object(Bucket=self.bucket, Key=MANIFEST)
             with obj["Body"] as body:
+                self.condition = {"IfMatch": obj["ETag"]}
                 self.previous = json.load(body)
         cached = (
             self.previous.get("covers", {})
@@ -173,6 +181,7 @@ class Publisher:
                 Key=MANIFEST,
                 Body=json.dumps(manifest).encode(),
                 ContentType="application/json",
+                **self.condition,
             )
         self.owner = None
         return {"status": "complete"}
@@ -202,48 +211,73 @@ class Publisher:
                 return {"status": "aborted"}
         raise ValueError("Invalid operation")
 
-    def __call__(self, environ, respond):
-        method = environ["REQUEST_METHOD"]
-        path = environ["PATH_INFO"]
-        token = environ.get("HTTP_X_PUBLISHER_TOKEN", "").encode()
-        status = HTTPStatus.OK
-        result = None
-        if path == "/healthz" and method == "GET":
-            status = HTTPStatus.NO_CONTENT
-        elif not hmac.compare_digest(token, self.token):
-            status = HTTPStatus.UNAUTHORIZED
-        else:
-            try:
-                body = environ["wsgi.input"].read()
-                with self.lock:
-                    result = self.dispatch(method, path, body)
-                    if isinstance(result, bytes) or result["status"] != "busy":
-                        self.deadline = time.monotonic() + LEASE_SECONDS
-            except Conflict:
-                status = HTTPStatus.CONFLICT
-            except (ValueError, KeyError, TypeError, AttributeError):
-                status = HTTPStatus.BAD_REQUEST
-            except (OSError, ClientError, BotoCoreError):
-                status = HTTPStatus.BAD_GATEWAY
+    def execute(self, method, path, body):
+        with self.lock:
+            result = self.dispatch(method, path, body)
+            if isinstance(result, bytes) or result["status"] != "busy":
+                self.deadline = time.monotonic() + LEASE_SECONDS
+            return result
+
+    async def handle(self, request: Request):
+        token = request.headers.get("X-Publisher-Token", "").encode()
+        headers = {"Cache-Control": "no-store"}
+        if not hmac.compare_digest(token, self.token):
+            return Response(status_code=401, headers=headers)
+        path = request.scope["path"].removeprefix(PREFIX)
+        limit = MAX_BYTES if path.startswith("/cover/") else 1024
+        body = bytearray()
+        async for chunk in request.stream():
+            if len(body) + len(chunk) > limit:
+                return Response(status_code=413, headers=headers)
+            body.extend(chunk)
+        try:
+            result = await run_in_threadpool(
+                self.execute, request.method, path, bytes(body)
+            )
+        except Conflict:
+            return Response(status_code=409, headers=headers)
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return Response(status_code=400, headers=headers)
+        except ClientError as error:
+            status = error.response["ResponseMetadata"]["HTTPStatusCode"]
+            return Response(
+                status_code=409 if status in (409, 412) else 502, headers=headers
+            )
+        except (OSError, BotoCoreError):
+            return Response(status_code=502, headers=headers)
         if isinstance(result, bytes):
-            payload = result
-            content_type = "application/octet-stream"
-        else:
-            payload = json.dumps(result).encode() if result else b""
-            content_type = "application/json"
-        respond(
-            f"{status.value} {status.phrase}",
-            [("Content-Type", content_type), ("Cache-Control", "no-store")],
-        )
-        return [payload]
+            return Response(
+                result, media_type="application/octet-stream", headers=headers
+            )
+        return JSONResponse(result, headers=headers)
+
+    def register(self, app: FastAPI):
+        app.get(PREFIX + "/source/{run}/{item}")(self.handle)
+        for path in ("/begin", "/cover/{run}/{item}", "/finish/{run}", "/abort/{run}"):
+            app.post(PREFIX + path)(self.handle)
 
 
-def run(client, bucket, token):
-    waitress.serve(
-        Publisher(client, bucket, token),
-        host="0.0.0.0",
-        port=8080,
-        inbuf_overflow=MAX_BYTES + 1,
-        max_request_body_size=MAX_BYTES,
-        outbuf_overflow=MAX_BYTES + 1,
+def configured_publisher():
+    """Use only the dedicated writer mount, never ambient API or node credentials."""
+
+    def secret(name):
+        value = (SECRETS / name).read_text().strip()
+        if not value:
+            raise ValueError(f"Empty writer secret: {name}")
+        return value
+
+    client = boto3.client(
+        "s3",
+        aws_access_key_id=secret("AWS_ACCESS_KEY_ID"),
+        aws_secret_access_key=secret("AWS_SECRET_ACCESS_KEY"),
+        endpoint_url=os.environ["AWS_ENDPOINT_URL"],
+        region_name=os.environ["AWS_DEFAULT_REGION"],
+        config=Config(
+            signature_version="s3v4",
+            s3={"addressing_style": "path"},
+            connect_timeout=3,
+            read_timeout=15,
+            retries={"total_max_attempts": 3},
+        ),
     )
+    return Publisher(client, os.environ["MEDIA_BUCKET"], secret("PUBLISHER_TOKEN"))

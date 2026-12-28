@@ -67,6 +67,11 @@ def main():
             "MEDIA_BUCKET": "boardgames",
             "AWS_ENDPOINT_URL": "http://rustfs:9000",
         }
+        writer = work / "writer"
+        writer.mkdir()
+        for name in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"):
+            (writer / name).write_text(storage[name])
+        (writer / "PUBLISHER_TOKEN").write_text(publisher)
         app = {"build": str(ROOT / "media"), "environment": storage}
         services = {
             "rustfs": {
@@ -92,17 +97,24 @@ def main():
                 },
             },
             "boardgames-media": app,
-            "publisher": {
-                **app,
-                "environment": {**storage, "PUBLISHER_TOKEN": publisher},
+            "api": {
+                "build": str(ROOT / "api"),
+                "environment": {
+                    "DATABASE_URL": "postgresql+psycopg://unused@localhost/unused",
+                    "BOARDGAMES_COVERS_ENABLED": "true",
+                    "AWS_ENDPOINT_URL": storage["AWS_ENDPOINT_URL"],
+                    "AWS_DEFAULT_REGION": storage["AWS_DEFAULT_REGION"],
+                    "MEDIA_BUCKET": storage["MEDIA_BUCKET"],
+                },
                 "volumes": [
+                    f"{writer}:/run/secrets/boardgames-media-writer:ro",
                     f"{work}/games.json:/site/data/games.json:ro",
                     f"{ROOT}/scripts/media_fixture.py:/app/media_fixture.py:ro",
                 ],
-                "command": ["python", "media_fixture.py", "publish"],
+                "command": ["python", "media_fixture.py", "api"],
                 "networks": {
                     "default": {
-                        "aliases": ["boardgames-publisher.boardgames.svc.cluster.local"]
+                        "aliases": ["boardgames-api.boardgames.svc.cluster.local"]
                     }
                 },
             },
@@ -169,7 +181,7 @@ def main():
                         "-T",
                         "-e",
                         "FIXTURE_TRIGGER",
-                        "publisher",
+                        "api",
                         "python",
                         "media_fixture.py",
                         stage,
@@ -179,7 +191,7 @@ def main():
                 )
         except subprocess.CalledProcessError:
             subprocess.run(
-                [*compose, "logs", "--tail", "25", "n8n", "web", "publisher", "rustfs"],
+                [*compose, "logs", "--tail", "25", "n8n", "web", "api", "rustfs"],
                 check=False,
             )
             raise

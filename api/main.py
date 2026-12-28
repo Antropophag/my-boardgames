@@ -1,4 +1,5 @@
 import logging
+import os
 
 from fastapi import FastAPI, Request, Response
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, generate_latest
@@ -7,6 +8,11 @@ from sqlalchemy.exc import SQLAlchemyError
 from database import engine_for_process
 
 app = FastAPI(openapi_url=None, redirect_slashes=False)
+if os.environ.get('BOARDGAMES_COVERS_ENABLED') == 'true':
+    from publisher import configured_publisher
+
+    configured_publisher().register(app)
+
 engine = engine_for_process()
 requests = Counter('boardgames_http_requests', 'HTTP responses by status class', ['status'])
 
