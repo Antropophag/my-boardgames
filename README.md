@@ -10,7 +10,7 @@ Preview with `kubectl kustomize .`. After merging, compare the changed file with
 
 The [collection workflow](.github/workflows/update-collection.yml) refreshes `data/games.json` from BoardGameGeek. Treat it as generated public input, not a database for user edits. Keep private user data separate from this export.
 
-The `homelab` repository manages workloads and ingress. See `docs/applications/boardgames/README.md` there for the rollout procedure. The [API staging workflow](api/README.md) is separate from frontend delivery. Publishing a container image does not deploy the API to production.
+The `homelab` repository manages workloads and ingress. See `docs/applications/boardgames/README.md` there for the rollout procedure. The [API dev workflow](api/README.md) is separate from frontend delivery. Publishing a container image does not deploy the API to production.
 
 ## Multi-user collections on Socrat
 

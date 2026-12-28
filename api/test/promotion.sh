@@ -20,11 +20,11 @@ export GITHUB_SHA IMAGE_DIGEST
 if IMAGE_DIGEST=latest bash "$script"; then exit 1; fi
 bash "$script"
 git fetch -q origin
-first=$(git rev-parse origin/api-stage)
+first=$(git rev-parse origin/api-dev)
 [[ $(git ls-tree --name-only "$first") == release.json ]]
 [[ $(git show "$first:release.json") == "{\"imageDigest\":\"$IMAGE_DIGEST\",\"sourceCommit\":\"$GITHUB_SHA\"}" ]]
 bash "$script"
-[[ $(git rev-parse origin/api-stage) == "$first" ]]
+[[ $(git rev-parse origin/api-dev) == "$first" ]]
 echo next > api/version
 git commit -qam second
 second=$(git rev-parse HEAD)
@@ -36,8 +36,8 @@ git checkout -q --detach "$second"
 IMAGE_DIGEST=sha256:$(printf 'b%.0s' {1..64})
 GITHUB_SHA=$second bash "$script"
 git fetch -q origin
-[[ $(git rev-parse origin/api-stage^) == "$first" ]]
+[[ $(git rev-parse origin/api-dev^) == "$first" ]]
 git checkout -q --detach "$GITHUB_SHA"
 bash "$script"
 git fetch -q origin
-[[ $(git show origin/api-stage:release.json) == *"$second"* ]]
+[[ $(git show origin/api-dev:release.json) == *"$second"* ]]

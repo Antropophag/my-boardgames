@@ -17,13 +17,13 @@ for attempt in 1 2 3; do
     exit 0
   fi
   parents=()
-  if git show-ref --verify --quiet refs/remotes/origin/api-stage; then
-    previous=$(git rev-parse origin/api-stage)
+  if git show-ref --verify --quiet refs/remotes/origin/api-dev; then
+    previous=$(git rev-parse origin/api-dev)
     if [[ $(git rev-parse "$previous^{tree}") == "$tree" ]]; then exit 0; fi
     parents=(-p "$previous")
   fi
-  commit=$(git commit-tree "$tree" "${parents[@]}" -m "Stage API $GITHUB_SHA")
-  if git push origin "$commit:refs/heads/api-stage"; then exit 0; fi
+  commit=$(git commit-tree "$tree" "${parents[@]}" -m "Promote API $GITHUB_SHA to dev")
+  if git push origin "$commit:refs/heads/api-dev"; then exit 0; fi
   sleep "$attempt"
 done
 exit 1
