@@ -33,6 +33,10 @@ jobs:
           python -m pip install playwright tabulate
           playwright install chromium
 
+      - name: Exercise staged library on desktop and mobile
+        working-directory: candidate
+        run: python scripts/library_ui.py
+
       - name: Compare both revisions
         working-directory: candidate
         run: |

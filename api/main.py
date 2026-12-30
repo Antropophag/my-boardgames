@@ -2,6 +2,7 @@ import logging
 import os
 
 from fastapi import FastAPI, Request, Response
+from fastapi.responses import RedirectResponse
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, generate_latest
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -30,6 +31,9 @@ async def record_response(request: Request, call_next):
     except Exception:
         logging.error('Unhandled API failure')
         response = Response(status_code=500)
+    if (auth_enabled and request.url.path == '/api/auth/callback'
+            and response.status_code == 403 and 'text/html' in request.headers.get('accept', '')):
+        response = RedirectResponse('/#login-failed', status_code=303)
     if request.url.path.startswith('/api/'):
         response.headers['Cache-Control'] = 'no-store'
         response.headers['Referrer-Policy'] = 'no-referrer'
