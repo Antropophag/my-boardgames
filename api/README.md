@@ -2,6 +2,18 @@
 
 This image contains internal probes, migrations and opt-in cover publication for the generated public collection. It does not expose user collections. The existing public nginx site has no dependency on this service. Never route probes, metrics or `/internal/covers` through public ingress.
 
+## Invite-only accounts (disabled by default)
+
+Migration `0002` creates private profiles, invitation records, login attempts and sessions. No accounts are seeded. Keep `BOARDGAMES_AUTH_ENABLED` unset in Socrat until the [identity and recovery gates](../docs/adr/0002-boardgames-isolation.md) pass. This does not provision an issuer, change ingress or ship an invitation screen. Use isolated synthetic identities only. Roll back by disabling auth and preserving the schema. Downgrade refuses to drop users or invitations.
+
+For an isolated rehearsal, configure `BOARDGAMES_AUTH_ENABLED=true`, `BOARDGAMES_ORIGIN` (HTTPS origin without trailing slash), exact `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET_FILE` (mounted confidential client secret), `OIDC_AUTHORIZE_URL`, `OIDC_TOKEN_URL` and `OIDC_JWKS_URL` from the trusted provider. Register only `<origin>/api/auth/callback`, code flow, S256, client secret basic, RS256 and a single audience. Allow only the required outbound endpoints. Disable query, body and cookie logging at every proxy, rate-limit login and callback traffic and do not cache `/api/`.
+
+With the separate migration role, run `python invitations.py issue /private/new-token` from `/app` with the exact pre-provisioned subject on stdin and `OIDC_ISSUER` set. Use a private directory. Only the revocation UUID is printed. Deliver the file contents once through a private channel, then remove the file. Do not put the value in a query string. `python invitations.py revoke UUID` cancels an unused invitation. Invitations expire after 24 hours; revocation is not account suspension.
+
+From the configured origin, POST JSON to `/api/auth/login` with `{"invitation":"…"}` for registration or `{}` for a returning user. Navigate to `authorize_url`. The callback consumes a browser-bound five-minute attempt, verifies the identity and redirects to `/` on success. A rejected registration returns 403. The opaque Secure, HttpOnly cookie references an eight-hour server session. GET `/api/me` returns the private profile; GET or PATCH `/api/profiles/{id}` is owner-only and only `display_name` is editable. POST `/api/auth/logout` revokes the local session, not the provider SSO session. All mutations require the exact Origin header.
+
+The Compose rehearsal uses signed synthetic tokens, mocked provider HTTP and real PostgreSQL and API requests, including concurrent invitation redemption. It does not establish guest isolation in Socrat.
+
 ## Internal cover publication
 
 By default, including in dev, no cover endpoints are registered and no writer credentials are read. Only `BOARDGAMES_COVERS_ENABLED=true` enables the [n8n protocol](../media/README.md#publisher-protocol). This is an API feature, not a separate process, service or database migration. It reuses the backend's lifecycle, request metrics and private network boundary. Unlike direct n8n S3 writes, only the API holds a write key and validates the collection and every referenced derivative before committing a manifest. The trust boundary includes the entire enabled API process; never mount the writer Secret on migration jobs or grant it to clients, the reader, n8n or the optimizer.

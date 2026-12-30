@@ -17,12 +17,14 @@ expect() {
 curl --retry-connrefused --retry 5 --retry-all-errors --max-time 5 -fsS "$api/healthz"
 expect readyz 503
 expect internal/covers/source/run/id 404
+expect api/me 404
 compose run --rm migrate
 expect readyz 200
 compose run --rm migrate alembic downgrade base
 expect readyz 503
 compose run --rm migrate
 expect readyz 200
+compose run --rm --no-deps -T api python - < auth_flow.py
 compose stop db
 expect healthz 200
 expect readyz 503
