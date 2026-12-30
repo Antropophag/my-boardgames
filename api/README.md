@@ -1,6 +1,6 @@
 # Boardgames API foundation
 
-This image contains internal probes, migrations and opt-in cover publication for the generated public collection. It does not expose user collections. The existing public nginx site has no dependency on this service. Never route probes, metrics or `/internal/covers` through public ingress.
+This image contains internal probes, migrations, opt-in private collections and opt-in cover publication for the generated public collection. The existing public nginx site has no dependency on this service. Never route probes, metrics or `/internal/covers` through public ingress.
 
 ## Invite-only accounts (disabled by default)
 
@@ -13,6 +13,16 @@ With the separate migration role, run `python invitations.py issue /private/new-
 From the configured origin, POST JSON to `/api/auth/login` with `{"invitation":"…"}` for registration or `{}` for a returning user. Navigate to `authorize_url`. The callback consumes a browser-bound five-minute attempt, verifies the identity and redirects to `/` on success. A rejected registration returns 403. The opaque Secure, HttpOnly cookie references an eight-hour server session. GET `/api/me` returns the private profile; GET or PATCH `/api/profiles/{id}` is owner-only and only `display_name` is editable. POST `/api/auth/logout` revokes the local session, not the provider SSO session. All mutations require the exact Origin header.
 
 The Compose rehearsal uses signed synthetic tokens, mocked provider HTTP and real PostgreSQL and API requests, including concurrent invitation redemption. It does not establish guest isolation in Socrat.
+
+## Private collections
+
+With authentication enabled and migration `0003` applied, the same browser session and Origin rules protect `/api/collection`. No public catalogue data is imported or changed. The owner always comes from the session. Unknown and other owners' objects both return 404.
+
+- GET `/api/collection` lists the owner's entries. POST with `{"title":"Azul","wishlist":true}` creates one. Title is required (1–200 characters after trimming). `wishlist` and `preordered` are independent booleans defaulting to false. Neither implies ownership of a physical box.
+- GET `/api/collection/{id}` returns `id`, `title`, both flags and `copies` (an array of box UUIDs). PUT replaces the title and flags, preserving boxes. DELETE removes the entry **and all its boxes**.
+- POST `/api/collection/{id}/copies` with no body creates one box and returns its `id`. DELETE `/api/collection/{id}/copies/{copy_id}` removes just that box.
+
+No BGG identifier is required. Identical titles are not merged. The schema refuses downgrade while entries exist; retain the data and disable the feature rather than deleting entries for rollback.
 
 ## Internal cover publication
 

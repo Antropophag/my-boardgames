@@ -3,6 +3,7 @@
 !database.py
 !main.py
 !auth.py
+!collection.py
 !oidc.py
 !invitations.py
 !publisher.py

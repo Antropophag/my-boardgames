@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
 
+from collection import collection_router
 from invitations import digest
 
 SESSION = '__Host-boardgames'
@@ -191,4 +192,5 @@ def register(app, engine, provider):
             )
         return profile(owner)
 
+    router.include_router(collection_router(engine, current_user))
     app.include_router(router)

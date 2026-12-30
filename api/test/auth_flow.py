@@ -15,6 +15,7 @@ import requests
 import uvicorn
 from cryptography.hazmat.primitives.asymmetric import rsa
 from sqlalchemy import create_engine, text
+from sqlalchemy.exc import IntegrityError
 
 from invitations import issue, revoke
 
@@ -157,9 +158,50 @@ with patch('oidc.requests.post', exchange), patch('oidc.requests.get', return_va
     call('GET', path, status=401)
     call('GET', path, b, status=404)
     call('PATCH', path, b, {'display_name': 'Bob'}, 404)
+    call('GET', 'collection', status=401)
+    wanted = {'title': '  Каркассон  ', 'wishlist': True}
+    call('POST', 'collection', a, wanted, 403, 'https://other.example')
+    call('POST', 'collection', a, {'title': ' '}, 422)
+    call('POST', 'collection', a, {**wanted, 'owner_id': profile['id']}, 422)
+    item = call('POST', 'collection', a, wanted, 201).json()
+    assert item['title'] == 'Каркассон' and item['wishlist'] and item['copies'] == []
+    item_path = 'collection/' + item['id']
+    preorder = {'title': 'Каркассон: охотники', 'preordered': True}
+    changed = call('PUT', item_path, a, preorder).json()
+    assert changed['preordered'] and not changed['wishlist'] and not changed['copies']
+    copies = item_path + '/copies'
+    boxes = [call('POST', copies, a, status=201).json()['id'] for _ in range(2)]
+    assert boxes[0] != boxes[1]
+    one_box = copies + '/' + boxes[0]
+    assert call('GET', 'collection', b).json() == []
+    call('GET', item_path, b, status=404)
+    call('PUT', item_path, b, wanted, 404)
+    call('POST', copies, b, status=404)
+    call('DELETE', one_box, b, status=404)
+    call('DELETE', item_path, b, status=404)
+    bob_id = call('GET', 'me', b).json()['id']
+    try:
+        with admin.begin() as conn:
+            conn.execute(
+                text('INSERT INTO boardgames.game_copies (owner_id, item_id) VALUES (:bob, :item)'),
+                {'bob': bob_id, 'item': item['id']},
+            )
+    except IntegrityError as error:
+        assert error.orig.sqlstate == '23503'
+    else:
+        raise AssertionError('Cross-owner copy accepted')
     call('POST', 'auth/logout', a, status=204)
     call('GET', 'me', a, status=401)
-    assert call('GET', path, finish(start('alice'))).json()['display_name'] == 'Alice'
+    a = finish(start('alice'))
+    assert call('GET', path, a).json()['display_name'] == 'Alice'
+    assert call('GET', 'collection', a).json() == [{**changed, 'copies': sorted(boxes)}]
+    assert call('PUT', item_path, a, wanted).json()['copies'] == sorted(boxes)
+    call('DELETE', one_box, a, status=204)
+    assert call('GET', item_path, a).json()['copies'] == [boxes[1]]
+    call('DELETE', item_path, a, status=204)
+    assert call('GET', 'collection', a).json() == []
+    with admin.connect() as conn:
+        assert conn.execute(text('SELECT count(*) FROM boardgames.game_copies')).scalar_one() == 0
     with admin.begin() as conn:
         conn.execute(text('UPDATE boardgames.sessions SET expires_at = now()'))
     call('GET', 'me', b, status=401)
