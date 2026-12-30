@@ -1,0 +1,166 @@
+"""Run inside the disposable Compose network. Only identity provider HTTP is mocked."""
+
+import base64
+import hashlib
+import os
+import tempfile
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import parse_qs, urlsplit
+from unittest.mock import Mock, patch
+
+import jwt
+import requests
+import uvicorn
+from cryptography.hazmat.primitives.asymmetric import rsa
+from sqlalchemy import create_engine, text
+
+from invitations import issue, revoke
+
+origin = 'https://boardgames.example'
+issuer = 'https://id.example/'
+secret = tempfile.NamedTemporaryFile()
+secret.write(b'fixture')
+secret.flush()
+os.environ.update(
+    BOARDGAMES_AUTH_ENABLED='true',
+    BOARDGAMES_ORIGIN=origin,
+    OIDC_ISSUER=issuer,
+    OIDC_CLIENT_ID='games',
+    OIDC_CLIENT_SECRET_FILE=secret.name,
+    OIDC_TOKEN_URL=issuer + 'token',
+    OIDC_AUTHORIZE_URL=issuer + 'authorize',
+    OIDC_JWKS_URL=issuer + 'keys',
+)
+from main import app
+from auth import SESSION, FLOW
+
+admin = create_engine('postgresql+psycopg://migrator:fixture-migrate@db/boardgames')
+signing_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+jwk = jwt.algorithms.RSAAlgorithm.to_jwk(signing_key.public_key(), as_dict=True)
+flows = {}
+server = uvicorn.Server(uvicorn.Config(app, host='127.0.0.1', port=8099, access_log=False))
+threading.Thread(target=server.run, daemon=True).start()
+for _ in range(100):
+    if server.started:
+        break
+    time.sleep(0.05)
+
+
+def call(method, path, cookies=None, body=None, status=200, source=origin):
+    result = requests.request(
+        method,
+        'http://127.0.0.1:8099/api/' + path,
+        headers={'Origin': source},
+        cookies=cookies,
+        json=body,
+        timeout=5,
+        allow_redirects=False,
+    )
+    assert result.status_code == status, (method, path.split('?')[0], result.status_code, status)
+    assert result.headers['Cache-Control'] == 'no-store'
+    return result
+
+
+def exchange(url, data, **kwargs):
+    params, subject, overrides = flows[data['code']]
+    challenge = hashlib.sha256(data['code_verifier'].encode()).digest()
+    assert base64.urlsafe_b64encode(challenge).decode().rstrip('=') == params['code_challenge'][0]
+    assert data['redirect_uri'] == origin + '/api/auth/callback'
+    assert kwargs['auth'] == ('games', 'fixture') and url == issuer + 'token'
+    now = int(time.time())
+    claims = dict(
+        iss=issuer, sub=subject, aud='games', iat=now, exp=now + 120, nonce=params['nonce'][0]
+    )
+    claims.update(overrides)
+    token = jwt.encode(claims, signing_key, algorithm='RS256', headers={'kid': 'k'})
+    return Mock(status_code=200, json=lambda: {'id_token': token})
+
+
+def start(subject, invitation=None, **claims):
+    response = call('POST', 'auth/login', body={'invitation': invitation})
+    url = response.json()['authorize_url']
+    assert not invitation or invitation not in url
+    params = parse_qs(urlsplit(url).query)
+    state = params['state'][0]
+    flows[state] = params, subject, claims
+    return 'auth/callback?state=' + state + '&code=' + state, {FLOW: response.cookies[FLOW]}
+
+
+def finish(flow, expected=303):
+    response = call('GET', *flow, status=expected)
+    if expected == 303:
+        assert all(
+            flag in response.headers['Set-Cookie']
+            for flag in ('Secure', 'HttpOnly', 'SameSite=lax')
+        )
+        return {SESSION: response.cookies[SESSION]}
+
+
+def activate(flow):
+    barrier.wait(timeout=5)
+    return requests.request(
+        'GET',
+        'http://127.0.0.1:8099/api/' + flow[0],
+        cookies=flow[1],
+        timeout=6,
+        allow_redirects=False,
+    )
+
+
+with admin.begin() as conn:
+    _, alice = issue(conn, issuer, 'alice')
+    _, bob = issue(conn, issuer, 'bob')
+    revoked, invalid = issue(conn, issuer, 'revoked')
+    assert revoke(conn, revoked)
+    expired, stale = issue(conn, issuer, 'expired')
+    conn.execute(
+        text('UPDATE boardgames.invitations SET expires_at = now() WHERE id=:id'), {'id': expired}
+    )
+
+keys = Mock(status_code=200, json=lambda: {'keys': [dict(jwk, kid='k')]})
+with patch('oidc.requests.post', exchange), patch('oidc.requests.get', return_value=keys):
+    call('GET', 'me', status=401)
+    invalid_input = call('POST', 'auth/login', body={'invitation': 'private-canary'}, status=422)
+    assert 'private-canary' not in invalid_input.text
+    other_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    with patch.dict(globals(), signing_key=other_key):
+        finish(start('alice', alice), 403)
+    call('POST', 'auth/login', body={}, source='https://other.example', status=403)
+    for sub, token in [('revoked', invalid), ('expired', stale), ('bob', alice), ('alice', None)]:
+        finish(start(sub, token), 403)
+    for claims in [
+        {'iss': 'https://other.example'},
+        {'aud': 'other'},
+        {'nonce': 'wrong'},
+        {'exp': 1},
+    ]:
+        finish(start('alice', alice, **claims), 403)
+    barrier = threading.Barrier(2)
+    with ThreadPoolExecutor(2) as pool:
+        attempts = list(pool.map(activate, [start('alice', alice), start('alice', alice)]))
+    assert sorted(r.status_code for r in attempts) == [303, 403]
+    a = {SESSION: next(r.cookies[SESSION] for r in attempts if r.status_code == 303)}
+    finish(start('alice', alice), 403)
+    flow = start('bob', bob)
+    finish((flow[0], {}), 403)
+    b = finish(flow)
+    finish(flow, 403)
+    profile = call('GET', 'me', a).json()
+    assert not profile['published'] and profile['id'] != call('GET', 'me', b).json()['id']
+    path = 'profiles/' + profile['id']
+    name = {'display_name': 'Alice'}
+    call('PATCH', path, a, name, 403, 'https://other.example')
+    call('PATCH', path, a, name)
+    call('PATCH', path, a, {**name, 'published': True}, 422)
+    call('GET', path, status=401)
+    call('GET', path, b, status=404)
+    call('PATCH', path, b, {'display_name': 'Bob'}, 404)
+    call('POST', 'auth/logout', a, status=204)
+    call('GET', 'me', a, status=401)
+    assert call('GET', path, finish(start('alice'))).json()['display_name'] == 'Alice'
+    with admin.begin() as conn:
+        conn.execute(text('UPDATE boardgames.sessions SET expires_at = now()'))
+    call('GET', 'me', b, status=401)
+print('Invitation and session rehearsal passed')

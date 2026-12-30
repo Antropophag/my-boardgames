@@ -18,10 +18,14 @@ botocore==1.45.8
     #   s3transfer
 certifi==2026.11.20
     # via requests
+cffi==2.1.1
+    # via cryptography
 charset-normalizer==3.5.3
     # via requests
 click==8.5.1
     # via uvicorn
+cryptography==51.0.1
+    # via pyjwt
 fastapi==0.169.1
     # via -r requirements.in
 greenlet==3.5.6
@@ -40,6 +44,8 @@ mako==1.4.3
     # via alembic
 markupsafe==3.0.4
     # via mako
+oauthlib==3.3.1
+    # via -r requirements.in
 opentelemetry-api==1.46.2
     # via fastapi
 prometheus-client==0.27.0
@@ -48,10 +54,14 @@ psycopg==3.3.11
     # via -r requirements.in
 psycopg-binary==3.3.11
     # via psycopg
+pycparser==3.12
+    # via cffi
 pydantic==2.14.4
     # via fastapi
 pydantic-core==2.50.5
     # via pydantic
+pyjwt==2.15.1
+    # via -r requirements.in
 python-dateutil==4.0.0
     # via botocore
 requests==2.34.2

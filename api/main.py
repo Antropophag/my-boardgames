@@ -14,6 +14,12 @@ if os.environ.get('BOARDGAMES_COVERS_ENABLED') == 'true':
     configured_publisher().register(app)
 
 engine = engine_for_process()
+auth_enabled = os.environ.get('BOARDGAMES_AUTH_ENABLED') == 'true'
+if auth_enabled:
+    from auth import register
+    from oidc import Provider
+
+    register(app, engine, Provider())
 requests = Counter('boardgames_http_requests', 'HTTP responses by status class', ['status'])
 
 
@@ -24,6 +30,9 @@ async def record_response(request: Request, call_next):
     except Exception:
         logging.error('Unhandled API failure')
         response = Response(status_code=500)
+    if request.url.path.startswith('/api/'):
+        response.headers['Cache-Control'] = 'no-store'
+        response.headers['Referrer-Policy'] = 'no-referrer'
     requests.labels(f'{response.status_code // 100}xx').inc()
     return response
 
@@ -41,6 +50,10 @@ def ready():
                 "SELECT has_schema_privilege(current_user, 'boardgames', 'USAGE') "
                 "AND EXISTS (SELECT 1 FROM public.alembic_version)"
             ).scalar_one()
+            if usable and auth_enabled:
+                usable = connection.exec_driver_sql(
+                    "SELECT EXISTS (SELECT 1 FROM public.alembic_version WHERE version_num = '0002')"
+                ).scalar_one()
             if usable:
                 return {'status': 'ready'}
     except SQLAlchemyError:
