@@ -14,7 +14,7 @@ The `homelab` repository manages workloads and ingress. See `docs/applications/b
 
 ## Multi-user collections on Socrat
 
-The next release targets independent, invite-only collections with optional BGG import and private storage locations. These are product decisions, not a description of deployed features.
+The next release targets independent, invite-only collections with optional BGG import and private storage locations. The [private library preview](docs/library/README.md) includes desktop and mobile screenshots and an interactive local rehearsal. It is not deployed.
 
 - [Accepted scope and privacy rules](docs/adr/0001-multi-user-collections.md)
 - [Domain glossary](CONTEXT.md)

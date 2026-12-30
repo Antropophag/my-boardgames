@@ -182,6 +182,12 @@ with admin.begin() as conn:
 keys = Mock(status_code=200, json=lambda: {'keys': [dict(jwk, kid='k')]})
 with patch('oidc.requests.post', exchange), patch('oidc.requests.get', return_value=keys):
     call('GET', 'me', status=401)
+    rejected = requests.request(
+        'GET', 'http://127.0.0.1:8099/api/auth/callback?error=access_denied',
+        headers={'Accept': 'text/html'}, allow_redirects=False, timeout=5,
+    )
+    assert rejected.status_code == 303 and rejected.headers['Location'] == '/#login-failed'
+    assert rejected.headers['Cache-Control'] == 'no-store'
     invalid_input = call('POST', 'auth/login', body={'invitation': 'private-canary'}, status=422)
     assert 'private-canary' not in invalid_input.text
     other_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
