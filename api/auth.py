@@ -14,6 +14,7 @@ from sqlalchemy import text
 
 from collection import collection_router
 from invitations import digest
+from storage import storage_router
 
 SESSION = '__Host-boardgames'
 FLOW = '__Host-boardgames-login'
@@ -193,4 +194,5 @@ def register(app, engine, provider):
         return profile(owner)
 
     router.include_router(collection_router(engine, current_user))
+    router.include_router(storage_router(engine, current_user))
     app.include_router(router)
