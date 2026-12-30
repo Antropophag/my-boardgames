@@ -19,6 +19,8 @@ expect readyz 503
 expect internal/covers/source/run/id 404
 expect api/me 404
 expect api/collection 404
+expect api/locations 404
+expect api/copies 404
 compose run --rm migrate
 expect readyz 200
 compose run --rm migrate alembic downgrade base

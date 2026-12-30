@@ -52,7 +52,7 @@ def ready():
             ).scalar_one()
             if usable and auth_enabled:
                 usable = connection.exec_driver_sql(
-                    "SELECT EXISTS (SELECT 1 FROM public.alembic_version WHERE version_num = '0003')"
+                    "SELECT EXISTS (SELECT 1 FROM public.alembic_version WHERE version_num = '0004')"
                 ).scalar_one()
             if usable:
                 return {'status': 'ready'}

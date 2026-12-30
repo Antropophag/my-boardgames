@@ -16,13 +16,22 @@ The Compose rehearsal uses signed synthetic tokens, mocked provider HTTP and rea
 
 ## Private collections
 
-With authentication enabled and migration `0003` applied, the same browser session and Origin rules protect `/api/collection`. No public catalogue data is imported or changed. The owner always comes from the session. Unknown and other owners' objects both return 404.
+With authentication enabled and migration `0004` applied, the same browser session and Origin rules protect `/api/collection`. No public catalogue data is imported or changed. The owner always comes from the session. Unknown and other owners' objects both return 404.
 
 - GET `/api/collection` lists the owner's entries. POST with `{"title":"Azul","wishlist":true}` creates one. Title is required (1–200 characters after trimming). `wishlist` and `preordered` are independent booleans defaulting to false. Neither implies ownership of a physical box.
 - GET `/api/collection/{id}` returns `id`, `title`, both flags and `copies` (an array of box UUIDs). PUT replaces the title and flags, preserving boxes. DELETE removes the entry **and all its boxes**.
 - POST `/api/collection/{id}/copies` with no body creates one box and returns its `id`. DELETE `/api/collection/{id}/copies/{copy_id}` removes just that box.
 
 No BGG identifier is required. Identical titles are not merged. The schema refuses downgrade while entries exist; retain the data and disable the feature rather than deleting entries for rollback.
+
+## Private storage
+
+These routes require the same session and mutation Origin checks as the collection. Keep them out of public profile responses, caches and exports.
+
+- GET `/api/locations` returns the owner's locations with `id`, `name` and `copy_count` (boxes, not titles). POST `/api/locations` or PUT `/api/locations/{id}` with `{"name":"Home"}` to create or rename. Names are trimmed, 1–100 characters and unique per owner (409 on conflict).
+- GET `/api/copies` returns `id`, `item_id` and nullable `location_id` per box. Join by box ID for a private card. Filter with `?location_id=<uuid>` or `?unassigned=true`, not both. Entries without boxes match neither filter.
+- PUT `/api/copies/location` with `{"copy_ids":["<uuid>"],"location_id":"<uuid>"}` moves 1–1000 distinct boxes. Use explicit `null` for `location_id` to unassign. An unknown or foreign box or destination returns 404 without moving any boxes.
+- DELETE `/api/locations/{id}` clears only the assignments to that location. PostgreSQL retains the boxes and their owner and entry links. Downgrade refuses to discard existing locations.
 
 ## Internal cover publication
 

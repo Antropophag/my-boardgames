@@ -110,6 +110,65 @@ def activate(flow):
     )
 
 
+def check_storage(a, b, boxes, item_id):
+    def move(ids, location, status=204):
+        call('PUT', 'copies/location', a, {'copy_ids': ids, 'location_id': location}, status)
+
+    def ids(query=''):
+        return {row['id'] for row in call('GET', 'copies' + query, a).json()}
+
+    call('GET', 'locations', status=401)
+    call('GET', 'copies', status=401)
+    call('POST', 'locations', a, {'name': ' '}, 422)
+    home = {'name': 'Дом'}
+    place = call('POST', 'locations', a, home, 201).json()['id']
+    path = 'locations/' + place
+    call('POST', 'locations', a, {'name': ' Дом '}, 409)
+    other = call('POST', 'locations', b, home, 201).json()['id']
+    call('PUT', path, b, {'name': 'Чужое'}, 404)
+    call('DELETE', path, b, status=404)
+    assert call('GET', 'locations', a).json() == [{'id': place, **home, 'copy_count': 0}]
+    call('PUT', path, a, {'name': 'Шкаф'})
+    second = call('POST', 'locations', a, home, 201).json()['id']
+    call('PUT', path, a, home, 409)
+    foreign = call('POST', 'collection', b, {'title': 'Другая'}, 201).json()['id']
+    foreign_box = call('POST', f'collection/{foreign}/copies', b, status=201).json()['id']
+    move([], place, 422)
+    move([boxes[0], boxes[0]], place, 422)
+    move(boxes, place)
+    assert ids('?location_id=' + place) == set(boxes)
+    assert not ids('?unassigned=true')
+    assert call('GET', 'copies?location_id=' + place, b).json() == []
+    assert {'id': place, 'name': 'Шкаф', 'copy_count': 2} in call('GET', 'locations', a).json()
+    move([boxes[0], foreign_box], second, 404)
+    move(boxes, other, 404)
+    move([boxes[1], foreign_box], None, 404)
+    assert ids('?location_id=' + place) == set(boxes)
+    try:
+        with admin.begin() as conn:
+            conn.execute(
+                text('UPDATE boardgames.game_copies SET location_id=:other WHERE id=:box'),
+                {'other': other, 'box': boxes[0]},
+            )
+    except IntegrityError as error:
+        assert error.orig.sqlstate == '23503'
+    else:
+        raise AssertionError('Cross-owner location accepted')
+    move(boxes, None)
+    assert ids('?unassigned=true') == set(boxes)
+    move(boxes, place)
+    move([boxes[0]], second)
+    call('DELETE', path, a, status=204)
+    assert ids('?unassigned=true') == {boxes[1]}
+    assert ids('?location_id=' + second) == {boxes[0]}
+    assert call('GET', 'locations', a).json() == [{'id': second, **home, 'copy_count': 1}]
+    move([boxes[0]], None)
+    assert ids('?unassigned=true') == set(boxes)
+    assert all(row['item_id'] == item_id for row in call('GET', 'copies', a).json())
+    call('DELETE', 'collection/' + foreign, b, status=204)
+    print('Private storage rehearsal passed')
+
+
 with admin.begin() as conn:
     _, alice = issue(conn, issuer, 'alice')
     _, bob = issue(conn, issuer, 'bob')
@@ -196,6 +255,7 @@ with patch('oidc.requests.post', exchange), patch('oidc.requests.get', return_va
     assert call('GET', path, a).json()['display_name'] == 'Alice'
     assert call('GET', 'collection', a).json() == [{**changed, 'copies': sorted(boxes)}]
     assert call('PUT', item_path, a, wanted).json()['copies'] == sorted(boxes)
+    check_storage(a, b, boxes, item['id'])
     call('DELETE', one_box, a, status=204)
     assert call('GET', item_path, a).json()['copies'] == [boxes[1]]
     call('DELETE', item_path, a, status=204)

@@ -4,6 +4,7 @@
 !main.py
 !auth.py
 !collection.py
+!storage.py
 !oidc.py
 !invitations.py
 !publisher.py
