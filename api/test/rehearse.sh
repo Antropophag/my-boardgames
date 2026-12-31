@@ -27,6 +27,10 @@ compose run --rm migrate alembic downgrade base
 expect readyz 503
 compose run --rm migrate
 expect readyz 200
+compose run --rm --no-deps -T api python -c '
+from importlib.util import find_spec
+assert find_spec("pip") is None and find_spec("ensurepip") is None
+'
 compose run --rm --no-deps -T api python - < auth_flow.py
 compose stop db
 expect healthz 200
