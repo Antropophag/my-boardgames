@@ -83,7 +83,15 @@ def start(subject, invitation=None, **claims):
     response = call('POST', 'auth/login', body={'invitation': invitation})
     url = response.json()['authorize_url']
     assert not invitation or invitation not in url
-    params = parse_qs(urlsplit(url).query)
+    endpoint = urlsplit(url)
+    assert endpoint._replace(query='').geturl() == issuer + 'authorize'
+    params = parse_qs(endpoint.query)
+    assert params['client_id'] == ['games']
+    assert params['response_type'] == ['code']
+    assert params['scope'] == ['openid']
+    assert params['redirect_uri'] == [origin + '/api/auth/callback']
+    assert params['code_challenge_method'] == ['S256']
+    assert 'code_verifier' not in params and 'client_secret' not in params
     state = params['state'][0]
     flows[state] = params, subject, claims
     return 'auth/callback?state=' + state + '&code=' + state, {FLOW: response.cookies[FLOW]}

@@ -44,7 +44,7 @@ mako==1.4.3
     # via alembic
 markupsafe==3.0.4
     # via mako
-oauthlib==3.3.1
+oauthlib==4.0.1
     # via -r requirements.in
 opentelemetry-api==1.46.2
     # via fastapi

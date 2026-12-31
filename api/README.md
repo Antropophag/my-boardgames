@@ -51,6 +51,10 @@ The test checks migration up/down/up, database outage and recovery, error counts
 
 To refresh the image lock from this directory: `uv pip compile --python-version 3.13 --python-platform linux -o requirements.txt requirements.in`. Rebuild and rehearse after changing the lock.
 
+The image checks dependencies during build, then removes pip and its ensurepip bootstrap copy. Inspect runtime distributions with `python -c 'from importlib.metadata import version; print(version("oauthlib"))'`, not `pip list`. Rebuild rather than installing packages in a running pod.
+
+The API uses OAuthLib only as an authorization code client to prepare the browser redirect and PKCE challenge. It does not issue tokens or implement device grants. The lock requires the fixes for [GHSA-7984-qgvg-3j9c](https://github.com/advisories/GHSA-7984-qgvg-3j9c) and [GHSA-3jp2-3mrg-2vxc](https://github.com/advisories/GHSA-3jp2-3mrg-2vxc) regardless. Scan the published digest before rollout and review remaining OS findings separately.
+
 ## Dev delivery
 
 Pull requests only rehearse. After a push to `main` affecting the API or its workflow, the [API workflow](../.github/workflows/api.yaml) runs the same tests and pushes that exact image to `ghcr.io/antropophag/my-boardgames-api:<commit>` using the job token. The package must allow this repository to publish. A separate job writes only `release.json` to the orphan `api-dev` branch with the verified registry `imageDigest` and `sourceCommit`. It skips superseded API changes, tolerates unrelated catalogue commits and never force-pushes. Restrict changes to the release branch and main to trusted publishers: the digest selects code with access to the dev database.
